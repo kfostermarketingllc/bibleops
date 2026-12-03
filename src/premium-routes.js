@@ -286,13 +286,13 @@ router.post('/sync-subscription', verifyToken, async (req, res) => {
         await db.upsertSubscription({
             customerId: stripeCustomerId,
             subscriptionId: subscriptionInfo.subscriptionId,
-            priceId: null, // Will be filled by webhook
+            priceId: subscriptionInfo.priceId,
             planType: subscriptionInfo.planType,
             status: subscriptionInfo.status,
             currentPeriodStart: Math.floor(subscriptionInfo.currentPeriodStart.getTime() / 1000),
             currentPeriodEnd: Math.floor(subscriptionInfo.currentPeriodEnd.getTime() / 1000),
-            trialStart: null,
-            trialEnd: null
+            trialStart: subscriptionInfo.trialStart,
+            trialEnd: subscriptionInfo.trialEnd
         });
 
         res.json({

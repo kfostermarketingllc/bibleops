@@ -19,7 +19,7 @@
                     <rect x="29" y="12" width="2" height="8" fill="#2c5282"/>
                 </svg>
                 <h1>BibleOps <span class="premium-badge-small">Premium</span></h1>
-                <p>Start your 7-day free trial</p>
+                <p>Create your account</p>
             </div>
 
             <form id="signupForm" class="auth-form">
@@ -85,9 +85,9 @@
             <div class="trial-info">
                 <h3>What happens next?</h3>
                 <ol>
-                    <li>Create your account (no credit card required)</li>
-                    <li>Access premium features for 7 days free</li>
-                    <li>Add payment method before trial ends to continue</li>
+                    <li>Create your account and log in</li>
+                    <li>Check out securely with Stripe (Annual starts with a 7-day free trial)</li>
+                    <li>Start building Bible studies from your dashboard</li>
                 </ol>
             </div>
         </div>
@@ -95,6 +95,12 @@
 
     <script src="/premium/js/premium-app.js"></script>
     <script>
+        // Remember which plan was picked on the pricing page so the dashboard offers it at checkout
+        try {
+            const pickedPlan = new URLSearchParams(window.location.search).get('plan');
+            if (['monthly', 'annual', 'church'].includes(pickedPlan)) localStorage.setItem('bibleops_plan', pickedPlan);
+        } catch (e) { /* storage blocked: dashboard falls back to monthly */ }
+
         // Signup form handling
         document.getElementById('signupForm').addEventListener('submit', async (e) => {
             e.preventDefault();

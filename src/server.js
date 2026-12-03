@@ -15,6 +15,8 @@ const premiumRoutes = require('./premium-routes');
 const stripeService = require('./stripe-service');
 
 const app = express();
+// Behind Render/Cloudflare: trust the proxy so req.protocol is https (used for Stripe return URLs)
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3001;
 
 // Middleware

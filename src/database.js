@@ -204,7 +204,7 @@ async function getFreeUsageCount(userId) {
 async function getActiveSubscription(userId) {
     const result = await query(
         `SELECT * FROM subscriptions
-         WHERE user_id = $1 AND status = 'active'
+         WHERE user_id = $1 AND status IN ('active', 'trialing')
          ORDER BY created_at DESC
          LIMIT 1`,
         [userId]

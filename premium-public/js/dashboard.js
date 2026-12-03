@@ -158,9 +158,22 @@ function updateUpgradeBanner(data) {
         // Free user - show upgrade prompt
         banner.style.display = 'block';
         title.textContent = 'Upgrade to Premium';
-        message.textContent = 'Get 4 curriculum generations per month, plus $4.99 for additional generations.';
-        btn.textContent = 'Upgrade Now - $19.97/mo';
-        btn.onclick = () => startCheckout('individual_monthly');
+        // Offer the plan picked on the pricing page (saved at signup); default to monthly
+        let pickedPlan = 'monthly';
+        try { pickedPlan = localStorage.getItem('bibleops_plan') || 'monthly'; } catch (e) { /* storage blocked */ }
+        if (pickedPlan === 'annual') {
+            message.textContent = '48 curriculum generations per year ($14.99/mo). Try it free for 7 days.';
+            btn.textContent = 'Start 7-Day Free Trial - $179.88/yr';
+            btn.onclick = () => startCheckout('individual_annual');
+        } else if (pickedPlan === 'church') {
+            message.textContent = 'Unlimited curriculum generations for your church or ministry.';
+            btn.textContent = 'Upgrade Now - $49.97/mo';
+            btn.onclick = () => startCheckout('church_monthly');
+        } else {
+            message.textContent = 'Get 4 curriculum generations per month, plus $4.99 for additional generations.';
+            btn.textContent = 'Upgrade Now - $19.97/mo';
+            btn.onclick = () => startCheckout('individual_monthly');
+        }
     } else if (data.usageThisMonth >= data.monthlyLimit && !data.overageAllowed) {
         // At limit and no overage allowed (shouldn't happen for premium)
         banner.style.display = 'block';

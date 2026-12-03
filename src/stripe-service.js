@@ -8,6 +8,21 @@ const db = require('./database');
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
+// Newer Stripe API versions moved the billing period from the subscription onto its items
+function getPeriod(subscription) {
+    const item = subscription.items && subscription.items.data && subscription.items.data[0];
+    return {
+        start: subscription.current_period_start || (item && item.current_period_start) || null,
+        end: subscription.current_period_end || (item && item.current_period_end) || null
+    };
+}
+
+// Statuses that should give the customer Premium access
+const ACCESS_STATUSES = ['active', 'trialing'];
+
+// The Annual plan starts with a 7-day free trial (card collected at checkout)
+const ANNUAL_TRIAL_DAYS = 7;
+
 // Stripe Price IDs from environment
 const PRICE_IDS = {
     individual_monthly: process.env.STRIPE_PRICE_INDIVIDUAL_MONTHLY,
@@ -37,6 +52,9 @@ async function createCheckoutSession(email, priceId, successUrl, cancelUrl) {
             success_url: successUrl,
             cancel_url: cancelUrl,
             allow_promotion_codes: true,
+            ...(priceId === PRICE_IDS.individual_annual
+                ? { subscription_data: { trial_period_days: ANNUAL_TRIAL_DAYS } }
+                : {}),
             billing_address_collection: 'auto',
             metadata: {
                 email: email
@@ -222,6 +240,11 @@ async function handleSubscriptionUpdate(subscription) {
     const userId = user.rows[0].id;
     console.log(`👤 Found user ID: ${userId}`);
 
+    // Only active or trialing subscriptions get Premium; anything else (past_due, unpaid, canceled...) drops to free
+    if (!ACCESS_STATUSES.includes(status)) {
+        tier = 'free';
+    }
+
     // Update user tier
     await db.query(
         'UPDATE users SET tier = $1 WHERE id = $2',
@@ -248,8 +271,8 @@ async function handleSubscriptionUpdate(subscription) {
                 priceId,
                 planType,
                 status,
-                subscription.current_period_start,
-                subscription.current_period_end,
+                getPeriod(subscription).start,
+                getPeriod(subscription).end,
                 subscription.trial_start || null,
                 subscription.trial_end || null
             ]
@@ -397,13 +420,12 @@ async function verifySubscriptionStatus(customerId) {
 
         const subscriptions = await stripe.subscriptions.list({
             customer: customerId,
-            status: 'active',
-            limit: 1
+            status: 'all',
+            limit: 10
         });
 
-        if (subscriptions.data.length === 0) return null;
-
-        const subscription = subscriptions.data[0];
+        const subscription = subscriptions.data.find(sub => ACCESS_STATUSES.includes(sub.status));
+        if (!subscription) return null;
         const priceId = subscription.items.data[0].price.id;
 
         // Determine tier from price ID
@@ -420,11 +442,14 @@ async function verifySubscriptionStatus(customerId) {
 
         return {
             subscriptionId: subscription.id,
+            priceId: priceId,
             status: subscription.status,
+            trialStart: subscription.trial_start || null,
+            trialEnd: subscription.trial_end || null,
             tier: tier,
             planType: planType,
-            currentPeriodStart: new Date(subscription.current_period_start * 1000),
-            currentPeriodEnd: new Date(subscription.current_period_end * 1000)
+            currentPeriodStart: new Date(getPeriod(subscription).start * 1000),
+            currentPeriodEnd: new Date(getPeriod(subscription).end * 1000)
         };
     } catch (error) {
         console.error('Error verifying subscription status:', error);
