@@ -198,7 +198,7 @@ async function sendCurriculumEmailWithLinks({ toEmail, passage, theme, pdfs = []
 
             <div class="expiration-notice">
                 <p><strong>⏰ Important:</strong> These email links expire on <strong>${formattedExpiration}</strong> (7 days)</p>
-                <p style="margin-bottom: 0;">Premium members can download curricula from their <a href="https://www.bibleops.com/premium/dashboard.html" style="color: #2c5282;">dashboard</a> for up to 365 days.</p>
+                <p style="margin-bottom: 0;">Premium members can also find past studies in their <a href="https://www.bibleops.com/premium/dashboard.html" style="color: #2c5282;">dashboard</a>.</p>
             </div>
 
             <h2>📥 Download Your Study Materials</h2>
@@ -266,7 +266,7 @@ Study Focus: ${studyFocus}
 Materials Generated: ${pdfsWithLinks.length} specialized study guides
 
 ⏰ IMPORTANT: These email links expire on ${formattedExpiration} (7 days)
-Premium members can download from their dashboard for up to 365 days: https://www.bibleops.com/premium/dashboard.html
+Premium members can also find past studies in their dashboard: https://www.bibleops.com/premium/dashboard.html
 
 📥 Download Your Study Materials:
 
