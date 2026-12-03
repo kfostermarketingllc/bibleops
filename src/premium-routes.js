@@ -487,7 +487,7 @@ router.get('/download/:jobId', verifyToken, async (req, res) => {
 // ============================================
 
 // Import the Bible study generator
-const { generateBibleStudy } = require('./bible-study-generator');
+const { runGenerationJob } = require('./generation-job');
 
 /**
  * POST /api/premium/generate
@@ -625,24 +625,10 @@ router.post('/generate', verifyToken, requirePremium, async (req, res) => {
             overageCharge: isOverage ? limits.overagePrice : null
         });
 
-        // Trigger async generation (don't await - let it run in background)
-        generateBibleStudy(formData)
-            .then(async (results) => {
-                console.log(`✅ Premium generation complete for job ${jobId}`);
-                // Update generation record with completion status
-                await db.query(
-                    'UPDATE generations SET status = $1, completed_at = NOW() WHERE job_id = $2',
-                    ['completed', jobId]
-                );
-            })
-            .catch(async (error) => {
-                console.error(`❌ Premium generation failed for job ${jobId}:`, error);
-                // Update generation record with failed status
-                await db.query(
-                    'UPDATE generations SET status = $1, error_message = $2 WHERE job_id = $3',
-                    ['failed', error.message, jobId]
-                );
-            });
+        // Run in the background: generates, emails the download links, records the result,
+        // and emails the user if it fails (see src/generation-job.js)
+        runGenerationJob(jobId, formData).catch(err =>
+            console.error(`❌ Premium job ${jobId} crashed:`, err));
 
     } catch (error) {
         console.error('Premium generation error:', error);

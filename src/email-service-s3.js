@@ -355,7 +355,55 @@ async function testConnection() {
     }
 }
 
+/**
+ * Tell the person their study could not be made, so they are not left waiting for an email that never comes.
+ * @param {Object} params
+ * @param {string} params.toEmail - Recipient email address
+ * @param {string} params.studyFocus - Passage, theme or book title
+ * @param {boolean} params.isPremium - Premium users are pointed to their dashboard
+ */
+async function sendGenerationFailedEmail({ toEmail, studyFocus = 'Bible Study', isPremium = false, isOverage = false }) {
+    const retryUrl = isPremium ? 'https://www.bibleops.com/premium/dashboard.html' : 'https://www.bibleops.com';
+    const countNote = isOverage
+        ? 'You were charged $4.99 for this extra study. Reply to this email and we will refund it.'
+        : (isPremium ? 'This attempt does not count toward your monthly studies.' : 'This attempt does not count toward your free studies.');
+    const textContent = `Hello,
+
+We're sorry. Something went wrong while we were building your ${studyFocus} Bible study, and it could not be finished.
+
+${countNote} Please try again in a few minutes: ${retryUrl}
+
+If it keeps happening, just reply to this email and we'll help.
+
+BibleOps
+bibleops.com`;
+
+    const htmlContent = `<div style="font-family: Georgia, serif; max-width: 560px; margin: 0 auto; color: #2c2c2c; line-height: 1.6;">
+<h2 style="color: #1a365d;">We couldn't finish your Bible study</h2>
+<p>We're sorry. Something went wrong while we were building your <strong>${studyFocus}</strong> Bible study, and it could not be finished.</p>
+<p>${countNote}</p>
+<p><a href="${retryUrl}" style="display: inline-block; background: #1a365d; color: #fff; padding: 10px 20px; text-decoration: none; border-radius: 4px;">Try again</a></p>
+<p>If it keeps happening, just reply to this email and we'll help.</p>
+<p style="color: #777; font-size: 13px;">BibleOps &middot; bibleops.com</p>
+</div>`;
+
+    const message = {
+        from_email: process.env.MAILCHIMP_FROM_EMAIL || 'noreply@bibleops.com',
+        from_name: process.env.MAILCHIMP_FROM_NAME || 'BibleOps',
+        subject: `We couldn't finish your ${studyFocus} Bible study`,
+        text: textContent,
+        html: htmlContent,
+        to: [{ email: toEmail, type: 'to' }],
+        tags: ['bible-study', 'generation-failed']
+    };
+
+    const response = await mailchimp.messages.send({ message });
+    console.log(`📧 Failure notice sent to ${toEmail}`);
+    return response;
+}
+
 module.exports = {
     sendCurriculumEmailWithLinks,
+    sendGenerationFailedEmail,
     testConnection
 };

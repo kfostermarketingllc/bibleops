@@ -5,8 +5,8 @@ const path = require('path');
 const fs = require('fs');
 require('dotenv').config();
 
-const { generateBibleStudy } = require('./bible-study-generator');
-const { sendCurriculumEmailWithLinks, testConnection } = require('./email-service-s3');
+const { runGenerationJob } = require('./generation-job');
+const { testConnection } = require('./email-service-s3');
 const { testS3Connection } = require('./s3-service');
 
 // Premium features
@@ -207,149 +207,10 @@ app.post('/api/generate', async (req, res) => {
 });
 
 /**
- * Background processing function
- * Generates curriculum and sends email without blocking the API response
+ * Background processing: see src/generation-job.js (shared with Premium)
  */
-async function processGenerationInBackground(jobId, formData) {
-    try {
-        console.log(`\n🚀 [${jobId}] Starting background generation...`);
-
-        // Update status
-        generationStatus.set(jobId, {
-            status: 'generating',
-            startTime: new Date(),
-            email: formData.email
-        });
-
-        // Generate Bible study curriculum (this will take 6-10 minutes)
-        console.log(`🤖 [${jobId}] Starting AI generation of 14 specialized agents...`);
-        const result = await generateBibleStudy(formData);
-
-        console.log(`✅ [${jobId}] Bible study generation complete!`);
-
-        // Update status
-        generationStatus.set(jobId, {
-            status: 'sending_email',
-            startTime: generationStatus.get(jobId).startTime,
-            email: formData.email
-        });
-
-        // Send email with PDFs
-        try {
-            console.log(`📧 [${jobId}] Preparing to send curriculum email...`);
-
-            // Collect all PDFs from result
-            const pdfFiles = [];
-            const pdfKeys = [
-                'bookResearch', 'foundation', 'bibleVersion', 'theology', 'biblicalContext',
-                'hermeneutics', 'originalLanguages', 'crossReference',
-                'application', 'smallGroup', 'prayer', 'teachingMethods',
-                'studentGuide', 'leaderGuide', 'individualGuide'
-            ];
-
-            for (const key of pdfKeys) {
-                if (result[key] && result[key].filename) {
-                    const pdfPath = path.join(__dirname, '../generated-pdfs', result[key].filename);
-
-                    if (fs.existsSync(pdfPath)) {
-                        const buffer = fs.readFileSync(pdfPath);
-                        pdfFiles.push({
-                            name: result[key].filename,
-                            title: result[key].title,
-                            path: pdfPath,
-                            buffer: buffer
-                        });
-                    }
-                }
-            }
-
-            console.log(`📦 [${jobId}] Found ${pdfFiles.length} PDFs to send`);
-
-            // Send email with S3 download links
-            const emailResult = await sendCurriculumEmailWithLinks({
-                toEmail: formData.email,
-                passage: formData.passage,
-                theme: formData.theme,
-                bookTitle: formData.bookTitle,
-                pdfs: pdfFiles,
-                groupSize: formData.groupSize
-            });
-
-            console.log(`✅ [${jobId}] Email sent successfully to ${formData.email}!`);
-
-            // Store S3 keys in database for future downloads
-            if (emailResult.s3Keys && emailResult.s3Keys.length > 0) {
-                try {
-                    await db.updateGenerationS3Keys(jobId, emailResult.s3Keys);
-                    console.log(`📦 [${jobId}] S3 keys stored in database (${emailResult.s3Keys.length} files)`);
-                } catch (s3KeyError) {
-                    console.error(`⚠️ [${jobId}] Failed to store S3 keys:`, s3KeyError);
-                }
-            }
-
-            // Track generation in database (free tier)
-            if (formData.userId) {
-                try {
-                    await db.createGeneration({
-                        userId: formData.userId,
-                        jobId: jobId,
-                        studyFocus: formData.studyFocus,
-                        passage: formData.passage || null,
-                        theme: formData.theme || null,
-                        bookTitle: formData.bookTitle || null,
-                        bookAuthor: formData.bookAuthor || null,
-                        denomination: formData.denomination,
-                        bibleVersion: formData.bibleVersion,
-                        ageGroup: formData.ageGroup,
-                        tierAtGeneration: formData.userTier || 'free',
-                        billingPeriodStart: null, // Free tier doesn't have billing periods
-                        billingPeriodEnd: null,
-                        isOverage: false,
-                        overageChargeAmount: null,
-                        status: 'completed'
-                    });
-                    console.log(`📊 [${jobId}] Generation tracked in database`);
-                } catch (dbError) {
-                    console.error(`⚠️ [${jobId}] Failed to track generation in database:`, dbError);
-                    // Don't fail the generation if database tracking fails
-                }
-            }
-
-            // Update final status
-            generationStatus.set(jobId, {
-                status: 'completed',
-                startTime: generationStatus.get(jobId).startTime,
-                completedTime: new Date(),
-                email: formData.email,
-                emailSent: true
-            });
-
-        } catch (emailError) {
-            console.error(`❌ [${jobId}] Failed to send email:`, emailError);
-
-            // Update status with error
-            generationStatus.set(jobId, {
-                status: 'email_failed',
-                startTime: generationStatus.get(jobId).startTime,
-                completedTime: new Date(),
-                email: formData.email,
-                emailSent: false,
-                error: emailError.message
-            });
-        }
-
-    } catch (error) {
-        console.error(`❌ [${jobId}] Error in background generation:`, error);
-
-        // Update status with error
-        generationStatus.set(jobId, {
-            status: 'failed',
-            startTime: generationStatus.get(jobId)?.startTime || new Date(),
-            completedTime: new Date(),
-            email: formData.email,
-            error: error.message
-        });
-    }
+function processGenerationInBackground(jobId, formData) {
+    return runGenerationJob(jobId, formData, generationStatus);
 }
 
 /**

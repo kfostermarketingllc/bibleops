@@ -7,6 +7,10 @@ const anthropic = new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY
 });
 
+// Which Claude model writes the studies. Set ANTHROPIC_MODEL on Render to change it without a code change.
+// (The old claude-3-7-sonnet-20250219 was retired by Anthropic on 2026-02-19.)
+const AI_MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
+
 /**
  * Main function to generate complete Bible study curriculum
  * Runs 11 specialized AI agents sequentially
@@ -380,8 +384,8 @@ IMPORTANT: Ensure your output embodies the principles established in the documen
         }
 
         const response = await anthropic.messages.create({
-            model: 'claude-3-7-sonnet-20250219',
-            max_tokens: 4000,
+            model: AI_MODEL,
+            max_tokens: 16000,
             messages: [{
                 role: 'user',
                 content: userPrompt
@@ -389,7 +393,24 @@ IMPORTANT: Ensure your output embodies the principles established in the documen
             system: systemPrompt
         });
 
-        return response.content[0].text;
+        // Current models can return thinking blocks before the text, so collect only the text blocks
+        const text = (response.content || [])
+            .filter(block => block.type === 'text')
+            .map(block => block.text)
+            .join('\n')
+            .trim();
+
+        if (response.stop_reason === 'refusal') {
+            throw new Error(`${agent.name}: the AI declined this request`);
+        }
+        if (!text) {
+            throw new Error(`${agent.name}: the AI returned no text (stop reason: ${response.stop_reason})`);
+        }
+        if (response.stop_reason === 'max_tokens') {
+            console.warn(`⚠️ ${agent.name}: output hit the length limit and may be cut off`);
+        }
+
+        return text;
 
     } catch (error) {
         console.error(`Error calling ${agent.name}:`, error);
