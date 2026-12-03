@@ -105,6 +105,11 @@ function cleanMarkdownContent(content) {
     cleaned = cleaned.replace(/```[\w]*\n?/g, '');
     cleaned = cleaned.replace(/`([^`]+)`/g, '$1');
 
+    // Markdown tables: drop the |---|---| divider rows and turn | a | b | rows into "a  -  b"
+    cleaned = cleaned.replace(/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/gm, '');
+    cleaned = cleaned.replace(/^\s*\|(.+)\|\s*$/gm, (row, inner) =>
+        inner.split('|').map(cell => cell.trim()).filter(Boolean).join('  -  '));
+
     // Clean up excessive blank lines (more than 2 in a row)
     cleaned = cleaned.replace(/\n{4,}/g, '\n\n\n');
 
@@ -433,6 +438,11 @@ function addFooter(doc, context) {
     for (let i = 0; i < range.count; i++) {
         doc.switchToPage(range.start + i);
 
+        // The footer sits below the bottom margin; drop the margin while drawing it,
+        // otherwise PDFKit starts a new blank page for every footer line
+        const savedBottomMargin = doc.page.margins.bottom;
+        doc.page.margins.bottom = 0;
+
         const bottomY = 730;
 
         // Decorative line above footer
@@ -483,6 +493,8 @@ function addFooter(doc, context) {
                     width: contentWidth
                 }
             );
+
+        doc.page.margins.bottom = savedBottomMargin;
     }
 }
 
